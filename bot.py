@@ -45,50 +45,46 @@ invite_regex = re.compile(r"(https?://)?(www\.)?(discord\.gg|discord\.com/invite
 
 class CloseView(discord.ui.View):
     def __init__(self):
-        super().__init__(timeout=none)
+        super().__init__(timeout=None)
 
-    @discord.ui.button(label="🔒 Close Ticket", style=discord.ButtonStyle.red)
+    @discord.ui.button(
+        label="🔒 Close Ticket",
+        style=discord.ButtonStyle.red,
+        custom_id="close_ticket_button"
+    )
     async def close(self, interaction: discord.Interaction, button: discord.ui.Button):
-        await interaction.response.send_message("Closing in 5 seconds...", ephemeral=True)
-        await asyncio.sleep(5)
+        await interaction.response.send_message("Closing in 3 seconds...", ephemeral=True)
+        await asyncio.sleep(3)
         await interaction.channel.delete()
 
 
 class ApprovalView(discord.ui.View):
-    def __init__(self, guild_id, channel_id):
-        super().__init__(timeout=none)
-        self.guild_id = guild_id
-        self.channel_id = channel_id
+    def __init__(self):
+        super().__init__(timeout=None)
 
-    async def interaction_check(self, interaction: discord.Interaction):
-        staff_role_id = get_conf(self.guild_id, "staff_role")
-        if not staff_role_id:
-            await interaction.response.send_message("Staff role not set.", ephemeral=True)
-            return False
-
-        if discord.utils.get(interaction.user.roles, id=staff_role_id):
-            return True
-
-        await interaction.response.send_message("You are not staff.", ephemeral=True)
-        return False
-
-    @discord.ui.button(label="✅ Approve", style=discord.ButtonStyle.green)
+    @discord.ui.button(
+        label="✅ Approve",
+        style=discord.ButtonStyle.green,
+        custom_id="approve_partner_button"
+    )
     async def approve(self, interaction: discord.Interaction, button: discord.ui.Button):
 
         guild = interaction.guild
-        tier = get_conf(self.guild_id, f"ticket_{self.channel_id}")
-        saved_text = get_conf(self.guild_id, f"text_{self.channel_id}")
+        channel_id = interaction.channel.id
 
-        basic_channel = guild.get_channel(get_conf(self.guild_id, "basic_channel"))
-        elite_channel = guild.get_channel(get_conf(self.guild_id, "elite_channel"))
-        vip_channel = guild.get_channel(get_conf(self.guild_id, "vip_channel"))
-        log_channel = guild.get_channel(get_conf(self.guild_id, "log_channel"))
+        tier = get_conf(guild.id, f"ticket_{channel_id}")
+        saved_text = get_conf(guild.id, f"text_{channel_id}")
+
+        basic_channel = guild.get_channel(get_conf(guild.id, "basic_channel"))
+        elite_channel = guild.get_channel(get_conf(guild.id, "elite_channel"))
+        vip_channel = guild.get_channel(get_conf(guild.id, "vip_channel"))
+        log_channel = guild.get_channel(get_conf(guild.id, "log_channel"))
 
         if not saved_text:
-            await interaction.response.send_message("No saved text.", ephemeral=True)
+            await interaction.response.send_message("No saved text found.", ephemeral=True)
             return
 
-        text = saved_text.replace("@everyone", "").replace("@here", "").strip()
+        clean_text = saved_text.replace("@everyone", "").replace("@here", "").strip()
 
         if tier == "Basic":
             tag_line = ""
@@ -100,43 +96,61 @@ class ApprovalView(discord.ui.View):
             tag_line = "@everyone @here"
             target_channel = vip_channel
 
-        final_message = f"{text}\n\n{tag_line}" if tag_line else text
+        if not target_channel:
+            await interaction.response.send_message("Target channel not set.", ephemeral=True)
+            return
+
+        final_message = f"{clean_text}\n\n{tag_line}" if tag_line else clean_text
 
         await target_channel.send(final_message)
 
         if log_channel:
-            embed = discord.Embed(title="Partnership Approved", color=discord.Color.green())
+            embed = discord.Embed(
+                title="Partnership Approved",
+                color=discord.Color.green()
+            )
             embed.add_field(name="Approved By", value=interaction.user.mention)
             embed.add_field(name="Tier", value=tier)
             embed.add_field(name="Channel", value=target_channel.mention)
             await log_channel.send(embed=embed)
 
-        await interaction.response.send_message("Approved. Closing ticket.")
+        await interaction.response.send_message("Approved. Closing ticket...", ephemeral=True)
         await asyncio.sleep(3)
-        channel = guild.get_channel(self.channel_id)
-        if channel:
-            await channel.delete()
+        await interaction.channel.delete()
 
-    @discord.ui.button(label="❌ Reject", style=discord.ButtonStyle.red)
+    @discord.ui.button(
+        label="❌ Reject",
+        style=discord.ButtonStyle.red,
+        custom_id="reject_partner_button"
+    )
     async def reject(self, interaction: discord.Interaction, button: discord.ui.Button):
 
-        log_channel = interaction.guild.get_channel(get_conf(self.guild_id, "log_channel"))
+        log_channel = interaction.guild.get_channel(
+            get_conf(interaction.guild.id, "log_channel")
+        )
 
         if log_channel:
-            embed = discord.Embed(title="Partnership Rejected", color=discord.Color.red())
+            embed = discord.Embed(
+                title="Partnership Rejected",
+                color=discord.Color.red()
+            )
             embed.add_field(name="Rejected By", value=interaction.user.mention)
             await log_channel.send(embed=embed)
 
-        await interaction.response.send_message("Rejected. Closing ticket.")
+        await interaction.response.send_message("Rejected. Closing ticket...", ephemeral=True)
         await asyncio.sleep(3)
         await interaction.channel.delete()
 
 
 class TicketView(discord.ui.View):
     def __init__(self):
-        super().__init__(timeout=none)
+        super().__init__(timeout=None)
 
-    @discord.ui.button(label="🤝 Open Partnership Ticket", style=discord.ButtonStyle.green)
+    @discord.ui.button(
+        label="🤝 Open Partnership Ticket",
+        style=discord.ButtonStyle.green,
+        custom_id="open_ticket_button"
+    )
     async def open_ticket(self, interaction: discord.Interaction, button: discord.ui.Button):
 
         guild = interaction.guild
@@ -169,7 +183,11 @@ class TicketView(discord.ui.View):
         ticket_message = ticket_message.replace("{user}", interaction.user.mention)
         ticket_message = ticket_message.replace("{staff}", staff_mention)
 
-        embed = discord.Embed(description=ticket_message, color=discord.Color.green())
+        embed = discord.Embed(
+            description=ticket_message,
+            color=discord.Color.green()
+        )
+
         await channel.send(embed=embed, view=CloseView())
 
         auto_dm_text = get_conf(
@@ -190,11 +208,21 @@ class TicketView(discord.ui.View):
             ephemeral=True
         )
 
+# ================= SETUP HOOK (FIX FOR RAILWAY) =================
+
+async def setup_hook():
+    bot.add_view(TicketView())
+    bot.add_view(CloseView())
+    bot.add_view(ApprovalView())
+
+bot.setup_hook = setup_hook
+
 # ================= READY =================
 
 @bot.event
 async def on_ready():
-    print(f"Logged in as {bot.user}")
+    print(f"✅ Logged in as {bot.user} (ID: {bot.user.id})")
+    print("Persistent views loaded successfully.")
 
 # ================= PARTNERSHIP SYSTEM =================
 
@@ -215,7 +243,12 @@ async def on_message(message):
                 await message.channel.send("Send valid invite link.")
                 return
 
-            invite = await bot.fetch_invite(match.group(0), with_counts=True)
+            try:
+                invite = await bot.fetch_invite(match.group(0), with_counts=True)
+            except:
+                await message.channel.send("Invalid invite link.")
+                return
+
             members = invite.approximate_member_count
 
             basic_min = get_conf(guild.id, "basic_min", 0)
@@ -231,12 +264,17 @@ async def on_message(message):
                 tier = "VIP"
 
             set_conf(guild.id, f"ticket_{channel_id}", tier)
-            await message.channel.send("**Link verified successfully. Now, please send your server text together with the link in a single message**")
+
+            await message.channel.send(
+                "**Link verified successfully. Now send your server text together with the link in one message.**"
+            )
             return
 
         if message.content and not message.attachments:
             set_conf(guild.id, f"text_{channel_id}", message.content)
-            await message.channel.send("**Done. You have completed this step correctly. Now, please provide a screenshot proving that you posted our text on your server and wait for verification.**")
+            await message.channel.send(
+                "**Done. Now send a screenshot proving you posted our text and wait for verification.**"
+            )
             return
 
         if message.attachments:
@@ -250,13 +288,11 @@ async def on_message(message):
                 description="Review this partnership.",
                 color=discord.Color.orange()
             )
+
             embed.add_field(name="Text", value=saved_text[:1000], inline=False)
             embed.set_image(url=message.attachments[0].url)
 
-            await message.channel.send(
-                embed=embed,
-                view=ApprovalView(guild.id, channel_id)
-            )
+            await message.channel.send(embed=embed, view=ApprovalView())
 
     await bot.process_commands(message)
 
@@ -328,11 +364,15 @@ async def setautodm(ctx, *, text):
 @commands.has_permissions(administrator=True)
 async def sendpanel(ctx):
     embed = discord.Embed(
-        description=get_conf(ctx.guild.id, "panel_text", "Click below to open a ticket."),
+        description=get_conf(ctx.guild.id, "panel_text",
+                             "Click below to open a ticket."),
         color=discord.Color.green()
     )
     await ctx.send(embed=embed, view=TicketView())
 
 # ================= RUN =================
+
+if not TOKEN:
+    raise RuntimeError("TOKEN not set in Railway variables.")
 
 bot.run(TOKEN)
